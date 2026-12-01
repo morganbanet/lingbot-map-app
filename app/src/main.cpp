@@ -1085,7 +1085,7 @@ bool createWindow(App &app, std::string &error) {
   windowClass.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
   windowClass.lpszClassName = L"PhoneMapperWindow";
   RegisterClassExW(&windowClass);
-  app.window = CreateWindowExW(0, windowClass.lpszClassName, L"Phone Mapper", WS_OVERLAPPEDWINDOW,
+  app.window = CreateWindowExW(0, windowClass.lpszClassName, L"Phone Mapper 0.1.0", WS_OVERLAPPEDWINDOW,
                                CW_USEDEFAULT, CW_USEDEFAULT, 1440, 900, nullptr, nullptr,
                                windowClass.hInstance, nullptr);
   if (!app.window) {

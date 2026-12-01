@@ -13,6 +13,39 @@ Android Chrome ──HTTPS/WSS (Wi-Fi)──► PhoneMapper.exe (C++) ──ws:/
                                        OpenGL 3D viewer  ◄──── poses + points ───┘
 ```
 
+## Requirements
+
+- Windows 11 with WSL2.
+- An AMD Radeon graphics card that AMD supports for ROCm on WSL (RX 7000 and
+  9000 series; see AMD's [compatibility list](https://rocm.docs.amd.com/projects/radeon-ryzen/en/latest/docs/compatibility/compatibilityrad/wsl/wsl_compatibility.html)),
+  with 12 GB of memory or more and the Adrenalin 26.2.2 driver or newer. This
+  has only been run on an RX 7700 XT. An NVIDIA machine can be used instead,
+  see [How it runs on a Radeon](#how-it-runs-on-a-radeon).
+- About 30 GB of free disk space for the model and AMD's GPU libraries.
+- A phone and PC on the same Wi-Fi, for live scanning. Videos and images need
+  no phone.
+
+## Installing
+
+1. Download `PhoneMapper-<version>-win64.zip` from the
+   [releases page](https://github.com/morganbanet/lingbot-map-app/releases) and
+   extract it to a folder on a local drive.
+2. Run `setup.cmd` once. It creates a separate WSL distro (`Ubuntu-24.04`),
+   installs AMD's ROCm libraries and PyTorch in it, and downloads LingBot-Map
+   2.0 and its weights: about 12 GB of downloads. Details are under
+   [Setting up the model](#setting-up-the-model).
+3. Allow the app through Windows Firewall so the phone can reach it. If Windows
+   does not ask when the app first starts (it does not when the network is
+   marked *Public*), run this in PowerShell **as Administrator**, with the path
+   to where you extracted it:
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "Phone Mapper" -Direction Inbound -Program "C:\path\to\PhoneMapper\bin\PhoneMapper.exe" -Protocol TCP -LocalPort 8443 -RemoteAddress LocalSubnet -Action Allow -Profile Any
+   ```
+
+Windows may warn that the app is from an unknown publisher: the download is
+not code-signed. To build it yourself instead, see [Building](#building).
+
 ## Using it
 
 1. Run `start.cmd`. The window opens straight away; the model takes about half
@@ -31,8 +64,8 @@ Android Chrome ──HTTPS/WSS (Wi-Fi)──► PhoneMapper.exe (C++) ──ws:/
 4. Press **Start scan** on the PC. Step slowly sideways until "Getting started
    8/8" completes, then walk around.
 
-The first time, Windows Firewall asks whether to allow Phone Mapper on private
-networks. Allow it, or the phone cannot reach the PC.
+If the phone's browser times out instead of showing that warning, Windows
+Firewall is blocking it: see step 3 of [Installing](#installing).
 
 **Scanning well.** The model measures depth from the camera *moving*, so
 sideways steps work and turning on the spot does not. Go slowly, keep the
@@ -112,16 +145,14 @@ writes the visible points for MeshLab, CloudCompare or Blender.
 ### When a scan goes wrong
 
 The worker logs one line per frame of every scan (timings, camera position,
-confidence; no images) to `~/phone-mapper/logs` in the WSL distro. Summarise the
-latest one with:
-
-```
-wsl -d Ubuntu-24.04 -u mapper -- python3 "/mnt/j/software engineering/projects/lingbot-map-app/scripts/scan-log.py"
-```
+confidence; no images) to `~/phone-mapper/logs` in the WSL distro.
+`scripts/scan-log.py`, run with `python3` inside that distro, summarises the
+latest one minute by minute.
 
 Tick *Record camera frames* before a scan to also keep its images in
-`%APPDATA%PhoneMapperecording`. A recording can be replayed through the app
-exactly as the phone sent it: `binPhoneMapper.exe --replay <that folder> --replay-fps 5`.
+`%APPDATA%\PhoneMapper\recording`. A recording can be replayed through the app
+exactly as the phone sent it:
+`bin\PhoneMapper.exe --replay <that folder> --replay-fps 5`.
 
 ## Layout
 
@@ -142,26 +173,28 @@ Needs Visual Studio with the *Desktop development with C++* workload. No CMake.
 app\build.cmd          build bin\PhoneMapper.exe
 app\build.cmd test     also run the C++ unit tests
 app\build.cmd clean    delete intermediates
+scripts\package.ps1    build and zip a release into dist\
 ```
 
-## Setting up the model (already done on this PC)
+## Setting up the model
 
-The worker lives in its own WSL distro so it cannot disturb anything else:
+`setup.cmd` does this in one go. The worker lives in its own WSL distro so it
+cannot disturb anything else on the PC. The steps it runs:
 
-```powershell
-wsl --install Ubuntu-24.04 --no-launch
-wsl -d Ubuntu-24.04 -u root   -- bash "/mnt/j/software engineering/projects/lingbot-map-app/scripts/setup-root.sh"
-wsl -d Ubuntu-24.04 -u mapper -- bash "/mnt/j/software engineering/projects/lingbot-map-app/scripts/setup-worker.sh"
-```
+1. `wsl --install Ubuntu-24.04 --no-launch`, unless that distro already exists.
+2. `scripts/setup-root.sh` as root: installs AMD's ROCm 7.2.1 runtime (about
+   5 GB to download, 18 GB on disk) and `librocdxg`, which connects ROCm to the
+   Windows Radeon driver, and creates an unprivileged `mapper` user.
+3. `scripts/setup-worker.sh` as `mapper`: creates a Python environment with
+   AMD's PyTorch 2.9.1 build, clones LingBot-Map 2.0 into `~/phone-mapper/`
+   and downloads its weights (4.6 GB, checksum verified by upstream's
+   `download_model.py`).
 
-`setup-root.sh` installs AMD's ROCm 7.2.1 runtime (about 5 GB to download, 18 GB
-on disk) and `librocdxg`, which connects ROCm to the Windows Radeon driver
-(Adrenalin 26.2.2 or newer). `setup-worker.sh` creates a Python environment
-with AMD's PyTorch 2.9.1 build and clones LingBot-Map 2.0 into
-`~/phone-mapper/` inside the distro. The weights (4.6 GB) are downloaded with
-upstream's `download_model.py` into `~/phone-mapper/checkpoints/base-streaming`.
-
-Check the GPU is usable with `scripts/gpu-check.py`.
+The two scripts are safe to run again; they skip what is already done. They
+were written from the steps that worked on one PC and have not been re-run on
+a clean machine as a whole, so expect to read their output if something
+fails. `scripts/gpu-check.py`, run with the environment's Python inside the
+distro, shows whether PyTorch can see the graphics card.
 
 ## How it runs on a Radeon
 
@@ -210,9 +243,12 @@ To use an NVIDIA machine instead, run `worker/server.py --backend flashinfer
 
 ## Testing
 
+`app\build.cmd test` runs the C++ unit tests. The worker's tests run inside the
+WSL distro, from the project's `worker` folder as WSL sees it:
+
 ```
-app\build.cmd test                                  C++ unit tests (56 checks)
-wsl -d Ubuntu-24.04 -u mapper -- bash -lc "source ~/phone-mapper/venv/bin/activate && cd '/mnt/j/software engineering/projects/lingbot-map-app/worker' && python -m pytest -q tests -p no:cacheprovider"
+source ~/phone-mapper/venv/bin/activate
+python -m pytest -q tests -p no:cacheprovider
 ```
 
 The app can also test itself end to end without a phone, replaying an image
@@ -232,8 +268,16 @@ library Firefox uses, while the app is running (needs `libnss3-tools` in WSL).
 The bundled Mongoose carries one local fix for this, described in
 `app/third_party/mongoose/PATCHES.md`.
 
-## Licences of bundled code
+## Licence
 
-Dear ImGui, nlohmann/json and QR-Code-generator are MIT; stb is public domain;
-Mongoose is GPLv2 (or commercial). Distributing a build of this app therefore
-means complying with the GPL.
+Phone Mapper is free software, licensed under the GNU General Public License,
+version 2: see [LICENSE](LICENSE). It comes with no warranty.
+
+Version 2 specifically, because the app links Mongoose, which is offered under
+GPL version 2 (or a commercial licence). The other bundled libraries (Dear
+ImGui, nlohmann/json, QR-Code-generator, stb) are MIT or public domain. Their
+notices are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+LingBot-Map 2.0 is not part of this repository or its downloads. Setup fetches
+it from its authors, who license the code and weights under CC BY-NC 4.0, so
+using Phone Mapper with it is limited to non-commercial purposes.
