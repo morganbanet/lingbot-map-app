@@ -1,0 +1,6 @@
+# The shell and Python files run inside WSL, where CRLF line endings break them
+# ("bash\r: no such file"), so they are always checked out with LF.
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+*.cmd text eol=crlf

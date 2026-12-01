@@ -1,0 +1,7 @@
+app/build/
+bin/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.ply
+*.pmscan
